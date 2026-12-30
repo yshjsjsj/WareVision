@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict'), Reports=require('../src/reports.js'), charts=require('../vendor/echarts.js')
+const now=Date.parse('2026-12-28T00:15:00+08:00')
+const history=['入库','出库','移库','出库','入库'].map((type,i)=>({type,qty:[10,4,99,5,5][i],time:now-[0,3600000,0,7*86400000,0][i]}))
+const slots=[{name:'轴',qty:8},{name:'轴',qty:4},{name:'阀',qty:11}]
+const report=Reports.aggregate({slots,history},now,7)
+assert.equal(report.count,4)
+assert.equal(report.net,11)
+assert.equal(report.total,23)
+assert.equal(report.share[0].value,12)
+assert.equal(report.days[5].balance,8)
+assert.equal(report.days[0].balance,12)
+assert.equal(report.days[6].date,'2026-12-28')
+assert.equal(Reports.aggregate({slots,history},now,30).count,5)
+assert.equal(Reports.aggregate({slots:[],history:[]},now,30).total,0)
+for(const option of Object.values(Reports.options(report))){
+  const c=charts.init(null,null,{renderer:'svg',ssr:true,width:550,height:220})
+  c.setOption(option)
+  const svg=c.renderToSVGString()
+  assert.ok(svg.includes('path')&&!svg.includes('NaN'));c.dispose()
+}
+console.log('Reports PASS · 跨日、7/30 天、库存倒算、移库剔除、空数据与双图 SVG 渲染')

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily WareVision backup
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+Unit=warevision-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,21 @@
+# 安装到同机 Nginx 的 http 配置段中。替换域名和证书路径。
+limit_req_zone $binary_remote_addr zone=wv_login:10m rate=10r/m;
+server {
+    listen 443 ssl;
+    server_name warehouse.example.org;
+    ssl_certificate /etc/warevision/fullchain.pem;
+    ssl_certificate_key /etc/warevision/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 8k;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection "";
+    proxy_http_version 1.1;
+    location = /api/login {
+        limit_req zone=wv_login burst=5 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8765;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:8765;
+    }
+}

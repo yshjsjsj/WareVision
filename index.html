@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>仓境 · 三维仓储中心 v1.1.0</title>
+<style>
+  [v-cloak]{display:none!important}
+  #boot{position:fixed;inset:0;display:grid;place-content:center;z-index:99;padding:28px;background:#081325;color:#d7ebff;font:17px/1.9 "Microsoft YaHei",sans-serif}
+  #boot b{font-size:26px;color:#80e2ff}
+  #boot p{max-width:34em}
+  #app:not([v-cloak]) ~ #boot{display:none}
+</style>
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<div id="scene"></div>
+<div id="app" v-cloak>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="brand" x2=".8" y2="1"><stop stop-color="#abfcff"/><stop offset=".48" stop-color="#59dfff"/><stop offset="1" stop-color="#9894ff"/></linearGradient></defs>
+      <path fill="url(#brand)" fill-rule="evenodd" d="M24 2 45 13 24 24 3 13ZM24 8 13 13 24 18 35 13ZM3 18 21.5 28V35L9 28.5V33L21.5 39.5V46L3 36ZM45 18 26.5 28V46L45 36V29L32.5 35.5V31L45 24.5Z"/>
+    </svg>
+    <div>三维仓储中心<small>WAREVISION</small></div>
+  </div>
+  <nav><button v-for="(t,i) in tabs" :class="{active:page===t}" @click="open(t)"><wv-icon :name="['layers','box','jobs','database','bars'][i]"></wv-icon>{{t}}<sup class="alertCount" v-if="t==='商品档案'&&alerts.length">{{alerts.length}}</sup></button></nav>
+  <div class="status">
+    <span class="practice" v-if="practice&&!canLogin">样例 · 刷新复原</span>
+    <button class="account identity" v-if="server" @click="dialog='个人账号'" aria-label="个人账号"><strong>{{user.username.slice(0,1).toUpperCase()}}</strong><span>{{user.username}}</span>{{user.role}}</button>
+    <button class="dbToggle" @click="dialog='数据中心'" title="打开数据中心 · 导出库存与任务记录" aria-label="数据中心"><span :class="{warn:!storageOK||!connected}"><wv-icon name="database"></wv-icon>{{statusText}}<wv-icon name="down"></wv-icon></span></button>
+    <button class="enter" v-if="canLogin" @click="login"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7.4" r="4"/><path d="M4.5 21v-2a7.5 5.5 0 0 1 15 0v2"/></svg>登录</button>
+    <time>{{clock}}</time><button @click="full" :title="expanded?'退出全屏':'全屏展示'" aria-label="切换全屏"><wv-icon :name="expanded?'exit':'enter'"></wv-icon></button>
+  </div>
+</header>
+<main v-show="page===tabs[0]" :class="[kind,{clean,compactOpen:sheet}]">
+  <button v-if="arriving" class="skipIntro" @click="arriving=false">跳过开场　››</button>
+  <div class="floor" v-if="flat">
+    <div class="floorBody">
+      <div class="floorTitle">
+        <strong>{{noGL?'兼容模式':'平面库位'}} · {{floorZone}} 区</strong>
+        <div><button v-for="z in zones" :class="{cyan:z===floorZone}" @click="floorZone=z">{{z}}</button></div>
+      </div>
+      <div class="matrix">
+        <button v-for="s in db.slots.filter(s=>s.zone===floorZone)" :key="s.id" :disabled="!!db.active||guiding"
+          :title="s.id+' · '+(s.name||'空闲')" :aria-label="s.id+' '+(s.name||'空闲')+' '+s.qty+' 件'"
+          :class="{occupied:s.qty,picked:s.id===shown.id}" @click="locate(s)">
+          <span>{{s.id.slice(2)}}</span><b>{{s.qty||'·'}}</b>
+        </button>
+      </div>
+      <small>列号－层号　/　下方为件数　·　圆点为空闲</small>
+    </div>
+  </div>
+  <div id="dest" class="tag" :class="{invisible:flat}" hidden><wv-icon :name="kind==='done'?'check':'target'"></wv-icon>{{shown.id}}</div>
+  <div id="lift" class="tag" :class="{invisible:flat}" hidden><i></i>FL-02</div>
+  <aside class="left" v-show="!clean">
+    <div class="panel overview">
+      <h3><wv-icon name="gauge"></wv-icon>仓库概况<button @click="stockList()" title="查看全部库位">01 号仓<wv-icon name="chev"></wv-icon></button></h3>
+      <button class="meter" @click="stockList()" :aria-label="'库位利用率 '+rate+'%，查看库存'">
+        <svg viewBox="0 0 200 166" aria-hidden="true">
+          <defs><linearGradient id="dial" x1=".9" y1=".8" x2=".25" y2=".15"><stop stop-color="#69f4ff"/><stop offset=".5" stop-color="#5dbdff"/><stop offset="1" stop-color="#a895ff"/></linearGradient></defs>
+          <g transform="translate(100,99) rotate(140)" fill="none">
+            <path d="M90 0A90 90 0 1 1 -15.63 -88.63" stroke="#a7ceff" opacity=".64" stroke-width="5" pathLength="104" stroke-dasharray=".64 1.36"/>
+            <path d="M78 0A78 78 0 1 1 -13.545 -76.815" stroke="#293f60" stroke-width="10" stroke-linecap="round"/>
+            <path class="arc" d="M78 0A78 78 0 1 1 -13.545 -76.815" stroke="url(#dial)" stroke-width="10" stroke-linecap="round" pathLength="100" :stroke-dasharray="rate+' 101'"/>
+            <circle :transform="'rotate('+rate*2.6+')'" cx="78" cy="0" r="4.2" fill="#efffff"/>
+          </g>
+        </svg>
+        <div><b :class="{decimal:rate%1}">{{rate}}<small>%</small></b><span>库位利用率</span></div>
+      </button>
+      <div class="counts"><button @click="stockList('已占用')"><b>{{used}}</b>已占用</button><button @click="stockList('空闲')"><b>{{db.slots.length-used}}</b>空闲</button><button @click="stockList()"><b>{{db.slots.length}}</b>总库位</button></div>
+    </div>
+    <div class="panel distribution">
+      <h3><wv-icon name="bars"></wv-icon>库存分布<small>TOP 5 · 件</small></h3>
+      <div class="ranking" v-if="rank.length">
+        <div id="chart"></div>
+        <button v-for="g in rank" @click="stockList('','',g.name)" :title="g.name+' · 查看库存'"><span>{{g.name}}</span><b>{{fmt(g.qty)}}</b></button>
+      </div>
+      <p v-else>暂无库存</p>
+      <div class="total">库存总量 <b>{{fmt(total)}}</b>件</div>
+    </div>
+  </aside>
+  <aside class="right panel" v-show="!clean" :class="{finished:!preview&&!db.active}">
+    <h3><wv-icon :name="task.type==='入库'?'in':'out'"></wv-icon>{{task.type}}任务 <em><i></i>{{db.active?(paused?'已暂停':phase):preview?'待启动':'已完成'}}</em></h3>
+    <div class="ticket">{{task.id}}</div>
+    <button class="trip" @click="flat?floorZone=target.zone:view(db.active?'跟随':'总览')" :title="db.active?'跟随叉车':'回到任务总览'"><wv-icon name="lift"></wv-icon>FL-02 <wv-icon name="arrow"></wv-icon><b>{{target.id}}</b></button>
+    <div class="transferText" v-if="task.type==='移库'">{{task.slot}} → {{task.destination}}</div>
+    <div class="line"><span :title="task.name">{{task.name}}</span><b>{{fmt(task.qty)}} 件</b></div>
+    <div class="progress"><div><span :style="{width:percent+'%'}"></span></div><b>{{percent}}%</b></div>
+    <div class="actions" v-if="db.active&&canWork"><button class="primary" @click="toggle" :disabled="locked"><wv-icon :name="paused?'play':'pause'"></wv-icon>{{paused?'继续':'暂停'}}</button><button @click="changeSpeed" :disabled="locked" title="切换 1 倍或 2 倍速"><wv-icon name="speed"></wv-icon>{{speed}}× 速度</button></div>
+    <div class="readonly" v-else-if="!canWork">访客 · 只读监控</div>
+    <div class="actions" v-else-if="canLogin&&free.length"><button class="primary" @click="tryInbound"><wv-icon name="play"></wv-icon>体验入库</button><button @click="create()">新建任务</button></div>
+    <button v-else class="primary wide" :disabled="locked" @click="preview?demo():create()"><wv-icon :name="preview?'play':'add'"></wv-icon>{{preview?'启动入库演示':'新建任务'}}</button>
+  </aside>
+  <aside class="map panel" v-show="!clean">
+    <h3><wv-icon name="map"></wv-icon>库区俯视图 <small>A — D</small></h3>
+    <div class="zones">
+      <button v-for="z in zones" @click="stockList('',z)" :title="'查看 '+z+' 区库存'"><b>{{z}}</b>
+        <span class="grid"><i v-for="s in db.slots.filter(s=>s.zone===z)" :class="{full:s.qty,hot:s.id===shown.id}"></i></span>
+      </button>
+      <svg viewBox="0 0 240 125" preserveAspectRatio="none" aria-hidden="true">
+        <path v-if="kind==='active'" :d="trace" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="4 3"/>
+        <circle :cx="dot.x" :cy="dot.y" r="6" fill="currentColor" opacity=".22"/><circle :cx="dot.x" :cy="dot.y" r="3" fill="currentColor" stroke="white"/>
+      </svg>
+    </div>
+    <div class="legend"><span><i class="full"></i>占用</span><span><i></i>空闲</span><span><i class="hot"></i>{{kind==='focus'?'选中':kind==='done'?'完成':'目标'}}</span></div>
+  </aside>
+  <div v-if="guiding" class="tourBadge">WAREVISION　/　{{mode}}　 · 　0{{shot+1}}　{{tourTitles[shot]}}</div>
+  <div class="guide" v-if="guiding">
+    <div class="guideStrip"><i v-for="(_,i) in tourTitles" :class="{lit:shot===i}"></i></div>
+    <p v-if="mode==='答辩'">{{caption}}</p>
+    <div>
+      <button @click="stepTour(-1)">上一景</button>
+      <button v-if="mode==='巡航'" class="cyan" @click="halt=!halt">{{halt?'继续巡航':'暂停巡航'}}</button>
+      <button v-if="mode==='答辩'&&shot===4" class="cyan" @click="open('统计分析')">查看统计</button>
+      <button @click="stepTour(1)">下一景</button>
+      <button @click="view('总览')">退出{{mode}}</button>
+    </div>
+  </div>
+  <div class="views" v-show="!guiding">
+    <button v-for="(m,i) in modes" v-show="!noGL||m==='答辩'" :class="{active:mode===m}" @click="view(m)">
+      <wv-icon :name="['layers','lift','walk','map','jobs'][i]"></wv-icon>{{m}}</button>
+  </div>
+  <div class="hint" v-show="!guiding&&!flat"><wv-icon name="mouse"></wv-icon>{{mode==='总览'?'拖动旋转 · 滚轮缩放 · 点击货架查库位':mode==='漫游'?'WASD 移动 · 拖动环视 · Shift 加速':'自动跟随 FL-02 · 切换总览返回'}}</div>
+  <div class="tools" v-show="!guiding">
+    <button @click="clean=!clean" :title="clean?'显示面板':'隐藏面板'"><wv-icon name="hide"></wv-icon><span>{{clean?'显示面板':'隐藏面板'}}</span></button>
+    <button v-if="!noGL" @click="showPlan" :title="flat?'切回三维':'切换平面库位图'"><wv-icon name="map"></wv-icon><span>{{flat?'三维':'平面'}}</span></button>
+    <button v-if="!noGL" @click="view('总览');flat=false" title="复位"><wv-icon name="reset"></wv-icon><span>复位</span></button>
+    <button v-if="!flat" @click="switchQuality" :title="high?'切换流畅模式，关闭实时反射':'切换高清模式，开启实时反射'"><wv-icon name="quality"></wv-icon><span>{{high?'高清':'流畅'}}</span></button>
+  </div>
+  <button v-if="!clean" class="sheet" @click="sheet=!sheet">{{sheet?'收起':'概况与地图'}}<wv-icon :name="sheet?'down':'up'"></wv-icon></button>
+  <div id="hoverCard" hidden></div>
+</main>
+<section v-if="page==='统计分析'" class="insights">
+  <div class="sectionTitle"><div><small>01 号仓　 /　 ANALYTICS</small><h1>统计分析</h1></div>
+    <div class="tableActions"><div class="period"><button v-for="n in [7,30]" :class="{selected:span===n}" @click="span=n">{{n}} 天</button></div>
+    <button class="export" @click="exportReports" aria-label="导出统计 CSV"><wv-icon name="download"></wv-icon><span>导出统计</span></button></div>
+  </div>
+  <div class="analyticsGrid">
+    <article>
+      <h3><wv-icon name="bars"></wv-icon>出入库趋势 <small>近 {{span}} 天 · 件</small></h3>
+      <div class="net">净入库 <b>{{report.net>0?'+':''}}{{fmt(report.net)}}</b> 件　<span>已完成 {{report.count}} 笔</span></div>
+      <div id="graph-trend" v-show="report.count"></div>
+      <div v-if="!report.count" class="zero">这段时间暂无已完成任务<br><button @click="open('任务调度')">查看任务调度 →</button></div>
+    </article>
+    <article>
+      <h3><wv-icon name="box"></wv-icon>库存占比 <small>当前 · 件</small></h3>
+      <div class="mix" v-show="report.total">
+        <div class="donut"><div id="graph-share"></div><div><b>{{fmt(report.total)}}</b>在库件数</div></div>
+        <div class="slices"><button v-for="(row,i) in report.share" @click="stockList('','',row.name)" :title="row.name+' · '+row.value+' 件'"><i :style="{background:palette[i%palette.length]}"></i><span>{{row.name}}</span><b>{{(100*row.value/report.total).toFixed(1)}}%</b></button></div>
+      </div><div v-if="!report.total" class="zero">全部库位均为空闲</div>
+    </article>
+    <article><h3><wv-icon name="map"></wv-icon>库区利用率 <small>当前 · 已占用 / 总库位</small></h3>
+      <div class="zoneRates"><button v-for="z in zoneList" @click="stockList('',z.name)"><b>{{z.name}} 区</b><div class="track"><i :style="{width:z.used/z.max*100+'%'}"></i></div><span>{{z.used}} / {{z.max}}</span>{{(100*z.used/z.max).toFixed(1)}}%</button></div>
+    </article>
+    <article><h3><wv-icon name="jobs"></wv-icon>任务统计 <small>近 {{span}} 天 · 已完成</small></h3>
+      <div class="jobStats"><button v-for="(s,i) in report.stats" @click="reportList(s.name)"><i :style="{background:palette[i]}"></i>{{s.name}}<b>{{s.count}} 笔</b><span>{{fmt(s.qty)}} 件</span><wv-icon name="chev"></wv-icon></button></div>
+    </article>
+  </div>
+  <div class="footnote">{{report.days[0].date}} 至 {{report.days.at(-1).date}} · 北京时间　移库不改变全仓库存。点击图表或统计行可查看明细。</div>
+</section>
+<section v-else-if="page!==tabs[0]">
+  <div class="sectionTitle"><div><small>01 号仓　 /　 {{({'库存管理':'INVENTORY','任务调度':'DISPATCH','商品档案':'CATALOG'})[page]}}</small><h1>{{page}}</h1></div>
+    <div class="tableActions"><button class="export" aria-label="导出筛选结果为 CSV" :disabled="!connected||!(page===tabs[1]?results.length:page==='商品档案'?filtered.length:jobs.length)" @click="exportList(page===tabs[1]?'库存':page==='商品档案'?'商品':'任务')" title="导出当前筛选结果"><wv-icon name="download"></wv-icon><span>导出 CSV</span></button>
+    <button v-if="page==='商品档案'&&admin" class="primary" @click="editProduct()"><wv-icon name="add"></wv-icon>新建商品</button>
+    <button v-else-if="page!=='商品档案'&&(canWork||db.active)" class="primary" :disabled="!db.active&&locked" @click="db.active?open(tabs[0]):create()"><wv-icon :name="db.active?'lift':'add'"></wv-icon>{{db.active?'查看运输':'新建任务'}}</button></div></div>
+  <template v-if="page===tabs[1]">
+    <div class="zoneList">
+      <button v-for="z in zoneList" :class="{chosen:zone===z.name}" @click="zone=zone===z.name?'':z.name">
+        <div><b>{{z.name}} 区</b><span><strong>{{z.used}}</strong> / {{z.max}} 库位</span></div><div class="track"><i :style="{width:z.used/z.max*100+'%'}"></i></div>
+      </button>
+    </div>
+    <div class="filters"><label class="search"><wv-icon name="search"></wv-icon><input type="search" v-model.trim="query" placeholder="搜索库位或商品" aria-label="搜索库位或商品"></label>
+      <select v-model="zone" aria-label="选择库区"><option value="">全部库区</option><option v-for="z in zones" :value="z">{{z}} 区</option></select>
+      <select v-model="state" aria-label="选择库位状态"><option value="">全部状态</option><option>空闲</option><option>已占用</option></select>
+      <button v-if="exactName" @click="exactName=''">{{exactName}} ×</button>
+      <button v-if="query||state||zone||exactName" @click="stockList()">清空筛选</button><span>{{db.active?'叉车作业中，完成后可调度　':''}}共 {{results.length}} 个库位</span>
+    </div>
+    <div class="scroll"><table><thead><tr><th>库位编号</th><th>库区</th><th>商品名称</th><th class="num">数量（件）</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody><tr v-for="s in visibleRows" :key="s.id"><td>{{s.id}}</td><td>{{s.zone}} 区</td><td class="name">{{s.name||'—'}}</td><td class="num">{{fmt(s.qty)}}</td><td><em :class="s.qty?'busy':'idle'"><i></i>{{s.qty?'已占用':'空闲'}}</em></td>
+        <td><button :disabled="!!db.active" @click="locate(s)"><wv-icon name="focus"></wv-icon>定位</button><button v-if="canWork" :class="{purple:s.qty}" :disabled="!!db.active||locked" @click="create(s)"><wv-icon :name="s.qty?'out':'in'"></wv-icon>{{s.qty?'出库':'入库'}}</button>
+          <button v-if="canWork&&s.qty" :disabled="!!db.active||locked||!free.length" @click="create(s,true)">移库</button>
+          <button @click="historyFor(s.id)">追溯</button></td></tr></tbody>
+    </table><p v-if="!results.length">没有匹配的库位。<button @click="stockList()">查看全部库位</button></p></div>
+  </template>
+  <template v-else-if="page==='商品档案'">
+    <div class="zoneList">
+      <button v-for="key in ['全部','低于下限','超出上限','正常']" :class="{chosen:(warning||'全部')===key}" @click="warning=key==='全部'?'':key">
+        <div><b>{{key}}</b><strong>{{key==='全部'?products.length:products.filter(p=>p.status===key).length}} 种</strong></div>
+      </button>
+    </div>
+    <div class="filters"><label class="search"><wv-icon name="search"></wv-icon><input type="search" v-model.trim="query" placeholder="搜索商品、编码、分类" aria-label="搜索商品、编码、分类"></label>
+    <button @click="warning='预警'" :class="{flag:warning==='预警'}">仅预警 · {{alerts.length}}</button>
+    <button @click="open(page)" v-if="query||warning">清空筛选</button><span>{{server?'按全仓实时库存预警，等于边界时正常':'离线仿真 · 档案维护请使用数据库版'}}</span></div>
+    <div class="scroll"><table><thead><tr><th>编码</th><th>商品名称</th><th>分类</th><th>库存 / 件</th><th>预警区间</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody><tr v-for="p in visibleRows" :key="p.name"><td>{{p.code}}</td><td class="name">{{p.name}}</td><td class="name">{{p.category}}</td><td>{{fmt(p.qty)}}</td>
+        <td>{{fmt(p.low)}} – {{p.high===1919808?'仓容上限':fmt(p.high)}}</td><td><em :class="p.status==='正常'?'complete':'flag'">{{p.status}}</em></td>
+        <td><button @click="stockList('','',p.name)">库存</button><button @click="historyFor(p.name,true)">追溯</button><button v-if="admin" @click="editProduct(p)">维护</button></td>
+      </tr></tbody></table><p v-if="!filtered.length">当前筛选下没有商品</p></div>
+  </template>
+  <template v-else>
+    <div class="dispatch">
+      <button @click="open(tabs[0]);view('跟随')"><wv-icon name="lift"></wv-icon><span><strong>FL-02</strong> {{db.active?(paused?'已暂停':phase):'空闲待命'}}</span><wv-icon name="chev"></wv-icon></button>
+      <div><span>已完成</span><b>{{db.history.length}}</b></div><div><span>入库件数</span><b>{{fmt(moved('入库'))}}</b></div><div><span>出库件数</span><b>{{fmt(moved('出库'))}}</b></div>
+    </div>
+    <div class="filters"><label class="search"><wv-icon name="search"></wv-icon><input type="search" v-model.trim="jobQuery" placeholder="搜索任务、库位、商品或发起人" aria-label="搜索任务、库位或商品"></label>
+      <select v-model="jobType" aria-label="选择类型"><option value="">全部类型</option><option>入库</option><option>出库</option><option>移库</option></select>
+      <input type="date" v-model="fromDay" :max="toDay" aria-label="起始日期">至<input type="date" v-model="toDay" :min="fromDay" aria-label="结束日期">
+      <button v-if="onlyDone" @click="onlyDone=false">仅已完成 ×</button>
+      <button v-if="traceKey" @click="traceKey=''">{{traceKey}} ×</button>
+      <button v-if="jobQuery||jobType||fromDay||toDay||traceKey" @click="open(page)">清空筛选</button><span>共 {{jobs.length}} 笔任务</span></div>
+    <div class="scroll"><table><thead><tr><th>任务编号</th><th>类型</th><th>商品名称</th><th class="num">数量（件）</th><th>作业库位</th><th>发起人</th><th>状态</th><th>完成时间（北京）</th></tr></thead>
+      <tbody><tr v-for="t in visibleRows" :key="t.id"><td>{{t.id}}</td><td :class="t.type==='出库'?'purple':'cyan'">{{t.type}}</td><td class="name">{{t.name}}</td><td class="num">{{fmt(t.qty)}}</td><td><button @click="historyFor(t.slot)">{{t.slot}}</button><template v-if="t.destination"> → <button @click="historyFor(t.destination)">{{t.destination}}</button></template></td><td>{{t.actor||'旧版记录'}}</td><td><em :class="{complete:t.time}"><i></i>{{t.time?'已完成':paused?'已暂停':phase}}</em></td><td>{{t.time?timeText(t.time):''}}<button v-if="!t.time" @click="open(tabs[0])">查看运输</button></td></tr></tbody>
+    </table><p v-if="!jobs.length">{{jobQuery||jobType||traceKey||fromDay||toDay||onlyDone?'没有匹配的任务':'暂无任务。'}}<button v-if="preview" @click="open(tabs[0])">前往全景监控体验入库演示</button></p></div>
+  </template>
+  <div class="pager" v-if="pages>1">
+    <button @click="sheetNum--" :disabled="sheetNum===1">上一页</button>
+    <span>{{sheetNum}} / {{pages}}</span>
+    <button @click="sheetNum++" :disabled="sheetNum>=pages">下一页</button>
+  </div>
+</section>
+<div class="shade" :class="{side:dialog==='库位详情'}" v-if="dialog" @click.self="dialog=''">
+  <form :class="{large:dialog==='账号与日志'}" role="dialog" aria-modal="true" :aria-label="dialog" @submit.prevent="submit">
+    <h2><wv-icon :name="dialog==='库位详情'?'target':dialog==='数据中心'?'database':'jobs'"></wv-icon>{{dialog}}<button type="button" aria-label="关闭" @click="dialog=''"><wv-icon name="close"></wv-icon></button></h2>
+    <template v-if="dialog==='新建商品'||dialog==='维护商品'">
+      <label>商品编码<input v-model.trim="item.code" pattern="[A-Za-z0-9_\-]{1,24}" maxlength="24" required :disabled="item.editing" placeholder="如 WV-0100"></label>
+      <label>商品名称<input v-model.trim="item.name" maxlength="24" required :disabled="item.editing"></label>
+      <label>分类<input v-model.trim="item.category" maxlength="24" required></label>
+      <div class="pair"><label>库存下限<input type="number" v-model.number="item.low" required min="0" :max="item.high"></label>
+      <label>库存上限<input type="number" v-model.number="item.high" required :min="item.low" max="1919808"></label></div>
+      <button class="primary wide" :disabled="locked">保存商品</button>
+    </template>
+    <template v-else-if="dialog==='个人账号'">
+      <div class="dbInfo"><b>{{user.username}}</b>　{{user.role}}</div>
+      <button type="button" v-if="admin" class="dataRow" @click="accounts()"><wv-icon name="jobs"></wv-icon>账号与日志<wv-icon name="chev"></wv-icon></button>
+      <button type="button" class="dataRow" @click="editUser('修改密码')">修改密码<wv-icon name="chev"></wv-icon></button>
+      <button type="button" class="dataRow" @click="logout">退出登录<wv-icon name="exit"></wv-icon></button>
+    </template>
+    <template v-else-if="dialog==='账号与日志'">
+      <div class="accountBar"><span>共 {{panel.users.length}} 个账号</span><button class="primary" type="button" @click="editUser('创建账号')">创建账号</button></div>
+      <div class="scroll"><table><thead><tr><th>账号</th><th>角色</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody><tr v-for="u in panel.users"><td>{{u.username}}</td><td>{{u.role}}</td><td>{{u.enabled?'启用':'停用'}}</td><td>
+        <template v-if="u.username!==user.username">
+          <button type="button" @click="editUser('变更角色',u)">变更角色</button>
+          <button type="button" @click="editUser('重置密码',u)">重置密码</button>
+          <button type="button" @click="accounts({op:u.enabled?'disable':'enable',username:u.username})">{{u.enabled?'停用':'启用'}}</button>
+        </template><span v-else>当前账号</span></td></tr></tbody></table></div>
+      <p>操作日志 · 最近 100 条 <button type="button" @click="accounts()">刷新</button></p>
+      <div class="scroll"><table><thead><tr><th>时间（北京）</th><th>账号</th><th>操作</th><th>对象</th></tr></thead>
+      <tbody><tr v-for="line in panel.audit"><td>{{timeText(line.at_ms)}}</td><td>{{line.actor}}</td><td>{{line.event}}</td><td>{{line.detail}}</td></tr></tbody></table></div>
+    </template>
+    <template v-else-if="['创建账号','重置密码','修改密码','变更角色'].includes(dialog)">
+      <label v-if="dialog==='创建账号'">账号<input v-model.trim="profile.username" required minlength="2" maxlength="24" autocomplete="off"></label>
+      <p v-else>{{profile.username}}</p>
+      <label v-if="['创建账号','变更角色'].includes(dialog)">角色<select v-model="profile.role"><option>操作员</option><option>访客</option><option>管理员</option></select></label>
+      <label v-if="dialog==='修改密码'">当前密码<input type="password" autocomplete="current-password" v-model="profile.current" required></label>
+      <label v-if="dialog!=='变更角色'">新密码<input type="password" autocomplete="new-password" v-model="profile.password" required minlength="10" maxlength="128" placeholder="至少 10 位"></label>
+      <button class="primary wide" :disabled="locked">确认{{dialog}}</button>
+    </template>
+    <template v-else-if="dialog==='数据中心'">
+      <div class="dbInfo">
+        <b><i :class="{warn:!connected||!storageOK}"></i>{{server?'SQLite · 仿真仓库':statusText}}</b>
+        <small>{{server?(connected?'同步于 '+syncTime:'连接已中断，正在重试'):'当前浏览器'}}</small>
+        <div><span>库位<b>{{db.slots.length}}</b></span><span>库存件数<b>{{fmt(total)}}</b></span><span>完成任务<b>{{db.history.length}}</b></span></div>
+      </div>
+      <button type="button" class="dataRow" :disabled="!connected" @click="exportList('库存')"><wv-icon name="box"></wv-icon>全部库位清单<small>CSV</small><wv-icon name="download"></wv-icon></button>
+      <button type="button" class="dataRow" :disabled="!connected||!db.history.length" @click="exportList('任务')"><wv-icon name="jobs"></wv-icon>已完成任务流水<small>CSV</small><wv-icon name="download"></wv-icon></button>
+      <button v-if="admin" type="button" class="dataRow" :disabled="backing||!connected" @click="backup"><wv-icon name="database"></wv-icon>{{backing?'正在备份…':'备份整个数据库'}}<small>SQLite</small><wv-icon name="download"></wv-icon></button>
+      <button v-if="!practice" type="button" class="dataRow" @click="openPractice"><wv-icon name="play"></wv-icon>打开答辩练习<small>独立样例</small><wv-icon name="chev"></wv-icon></button>
+      <p class="dbNote" v-if="practice">练习使用模拟流水，所有更改只在本页生效。刷新即可复原。正式库和离线记录均不会改动。</p>
+      <p class="dbNote" v-else>{{server?(connected?'多个窗口共享同一份库存。关掉页面后，运行中的任务由本机服务继续处理。':'当前显示上次同步的数据。请重新启动本机服务，连接恢复前无法提交任务。'):(storageOK?'当前使用浏览器本地存储。双击启动脚本可使用独立的数据库版。':'浏览器无法保存当前数据，请在关闭前导出记录。')}}</p>
+    </template>
+    <template v-else-if="dialog==='库位详情'">
+      <div class="ticket">{{selected.id}}</div><p>{{selected.zone}} 区 · 第 {{selected.col}} 列 · 第 {{selected.level}} 层</p>
+      <p>{{selected.qty?selected.name+'　'+selected.qty+' 件':'空闲库位'}}</p>
+      <button v-if="canWork" type="button" class="primary wide" :disabled="!!db.active||locked" @click="create(selected)">{{db.active?'当前任务完成后可调度':selected.qty?'整托出库':'安排入库'}}</button>
+      <button v-if="canWork&&selected.qty" type="button" class="dataRow" :disabled="!!db.active||locked||!free.length" @click="create(selected,true)">整托移库<wv-icon name="arrow"></wv-icon></button>
+      <button type="button" class="dataRow" @click="historyFor(selected.id)">查看库位流水<wv-icon name="chev"></wv-icon></button>
+    </template>
+    <template v-else>
+      <label>任务类型<select v-model="draft.type" @change="draft.slot=available[0]?.id||''"><option>入库</option><option>出库</option><option>移库</option></select></label>
+      <label>作业库位<select v-model="draft.slot" required><option v-for="s in available" :value="s.id">{{s.id}}　{{s.name}}</option></select></label>
+      <label v-if="draft.type==='移库'">目标空库位<select v-model="draft.destination" required><option v-for="s in free" :value="s.id">{{s.id}}</option></select></label>
+      <template v-if="draft.type==='入库'">
+        <label v-if="server">商品名称<select v-model="draft.name" required><option v-for="p in products" :value="p.name">{{p.code}} · {{p.name}}</option></select></label>
+        <label v-else>商品名称<input v-model.trim="draft.name" required maxlength="24" list="goods"><datalist id="goods"><option v-for="g in goods">{{g}}</option></datalist></label>
+        <label>数量（件）<input type="number" v-model.number="draft.qty" required min="1" max="9999"></label>
+      </template>
+      <p v-else-if="chosen">{{chosen.name}}　整托{{draft.type}} {{chosen.qty}} 件</p>
+      <div class="recommend" v-if="suggested">
+        <div><span>建议库位 · {{suggested.id}}</span><button type="button" @click="useSuggestion" :disabled="(draft.type==='移库'?draft.destination:draft.slot)===suggested.id">{{(draft.type==='移库'?draft.destination:draft.slot)===suggested.id?'已选用':'选用'}}</button></div>
+        <small>交接点至巷道停车位约 {{suggested.meters.toFixed(1)}} 米 · 第 {{suggested.level}} 层{{suggested.near?' · 同品邻近':''}}</small>
+      </div>
+      <p v-if="!available.length">当前没有符合条件的库位</p>
+      <button class="primary wide" :disabled="!chosen||locked||!!db.active||(draft.type==='移库'&&!free.length)">确认并启动{{draft.type}}</button>
+    </template>
+  </form>
+</div>
+<div role="status" v-if="msg" class="toast" :class="tone"><wv-icon :name="tone==='success'?'check':tone==='error'?'close':tone==='warn'?'pause':'layers'"></wv-icon>{{msg}}</div>
+</div>
+
+<div id="boot"><b>三维仓储中心</b><p id="bootText">正在加载仓库与库存数据…</p>
+</div><dialog id="signIn" aria-labelledby="authTitle"><form id="auth" hidden>
+<button class="closeLogin" aria-label="关闭登录" type="button">×</button>
+  <div class="authFields">
+  <svg viewBox="0 0 220 94" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2">
+    <defs><g id="rack"><path d="M0 0l32 15v39L0 39ZM32 15l16-8v39l-16 8M0 0l16-8L48 7M0 13l32 15 16-8M0 26l32 15 16-8M16 7.5v39"/><path fill="currentColor" opacity=".24" d="M18 11l12 6v8l-12-6zM2 17l12 6v8L2 25zM18 37l12 6v8l-12-6z"/></g></defs>
+    <path opacity=".18" d="M0 40l110 52 110-52L110 0Z M26 54l110-44M54 67l110-45M83 80l110-45M28 30l110 50M55 20l110 46M84 10l110 43"/>
+    <use href="#rack" x="29" y="19"/><use href="#rack" x="85" y="33"/><use href="#rack" x="141" y="19"/>
+    <path stroke="#ffc365" stroke-dasharray="4 3" d="M65 82l22-10-20-10 16-8"/>
+  </svg>
+  <h2 id="authTitle">登录仓境</h2>
+  <p class="authHint">登录后进入正式库，体验数据不会转入。</p>
+  <label>账号<input name="username" autocomplete="username" minlength="2" maxlength="24" required placeholder="输入账号"></label>
+  <label>密码<input name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="至少 10 位"></label>
+  <label id="confirmRow" hidden>确认密码<input name="repeat" type="password" autocomplete="new-password"></label>
+  <label id="rememberRow" hidden><input type="checkbox" name="remember">在此浏览器保留快捷登录 90 天</label>
+  <div role="alert" id="authError"></div>
+  <button type="submit" class="primary wide">登录</button>
+  </div>
+  <div id="savedPanel" hidden>
+    <div class="savedHead"><h2>快捷登录</h2><button type="button" id="manageCards">管理</button></div>
+    <div id="savedAccounts"></div>
+    <div id="savedNote">点击账号直接进入。退出登录后仍保留，请勿在公用电脑使用。</div>
+  </div>
+</form>
+</dialog>
+<script>
+  window.addEventListener('DOMContentLoaded',()=>{
+    if(!document.querySelector('#app[v-cloak]')||document.querySelector('meta[name="warevision-mode"]'))return
+    document.getElementById('bootText').textContent = document.querySelector('script[src]')
+      ? '程序未完整加载。如果正在浏览 ZIP 压缩包，请先右键选择“全部解压”，再打开解压后文件夹中的 index.html。请保留同目录下的 src 和 vendor 两个文件夹。也可以直接打开单文件版“三维仓储中心-v1.1.0.html”。'
+      : '启动未完成。请将完整的单文件版保存到电脑，再用 Edge 或 Chrome 打开。'
+  })
+</script>
+<script src="vendor/vue.js"></script><script src="vendor/three.js"></script><script src="vendor/echarts.js"></script>
+<script src="src/stock.js"></script><script src="src/surfaces.js"></script><script src="src/equipment.js"></script><script src="src/scene.js"></script><script src="src/icons.js"></script><script src="src/sync.js"></script><script src="src/catalog.js"></script><script src="src/reports.js"></script><script src="src/tour.js"></script><script src="src/app.js"></script>
+</body></html>
+
+

@@ -1,0 +1,15 @@
+[Unit]
+Description=WareVision consistent SQLite backup
+
+[Service]
+Type=oneshot
+User=warevision
+Group=warevision
+WorkingDirectory=/opt/warevision
+UMask=0077
+ExecStart=/usr/bin/python3 -B backend/backup.py save /var/lib/warevision/warehouse.sqlite3 /var/lib/warevision/snapshots --keep 14
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/warevision

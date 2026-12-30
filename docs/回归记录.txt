@@ -1,0 +1,48 @@
+test_card_revocation (test_access.Roles.test_card_revocation) ... ok
+test_desktop_cards (test_access.Roles.test_desktop_cards) ... ok
+test_guest (test_access.Roles.test_guest) ... ok
+test_manual_remember (test_access.Roles.test_manual_remember) ... ok
+test_old_tab_cannot_write_as_new_user (test_access.Roles.test_old_tab_cannot_write_as_new_user) ... ok
+test_operator (test_access.Roles.test_operator) ... ok
+test_password_and_logout (test_access.Roles.test_password_and_logout) ... ok
+test_permissions_change (test_access.Roles.test_permissions_change) ... ok
+test_revoke_and_expiry (test_access.Roles.test_revoke_and_expiry) ... ok
+test_setup_once (test_access.Roles.test_setup_once) ... ok
+test_backup (test_backend.StockTest.test_backup) ... ok
+test_http_concurrency (test_backend.StockTest.test_http_concurrency) ... ok
+test_pause_speed_restart_and_finish (test_backend.StockTest.test_pause_speed_restart_and_finish) ... ok
+test_rejected_requests_do_not_consume_numbers (test_backend.StockTest.test_rejected_requests_do_not_consume_numbers) ... ok
+test_rollback (test_backend.StockTest.test_rollback) ... ok
+test_roundtrip (test_backend.StockTest.test_roundtrip) ... ok
+test_seed_and_delta (test_backend.StockTest.test_seed_and_delta) ... ok
+test_atomic (test_catalog.CatalogTest.test_atomic) ... ok
+test_invalid (test_catalog.CatalogTest.test_invalid) ... ok
+test_move_restart (test_catalog.CatalogTest.test_move_restart) ... ok
+test_product (test_catalog.CatalogTest.test_product) ... ok
+test_upgrade_v04 (test_catalog.CatalogTest.test_upgrade_v04) ... ok
+test_end (test_cycle.Cycle.test_end) ... ok
+test_rollback (test_cycle.Cycle.test_rollback) ... ok
+test_round_trip (test_cycle.Cycle.test_round_trip) ... ok
+test_anchor_and_reconnect (test_delta.Delta.test_anchor_and_reconnect) ... ok
+test_ten_thousand (test_delta.Delta.test_ten_thousand) ... ok
+test_bad_snapshot (test_deploy.Deployment.test_bad_snapshot) ... ok
+test_https (test_deploy.Deployment.test_https) ... ok
+test_proxy (test_deploy.Deployment.test_proxy) ... ok
+test_rotation_and_restore (test_deploy.Deployment.test_rotation_and_restore) ... ok
+test_assets (test_package.Package.test_assets) ... ok
+test_packed_assets_if_present (test_package.Package.test_packed_assets_if_present) ... ok
+test_stdlib (test_package.Package.test_stdlib) ... ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 11.798s
+
+OK
+合成一万笔流水，JSON 字节数（全量 / 启动任务增量 / 版本不变） 1632949 15164 126
+Catalog PASS · 96 次移库、库存守恒与预警上下边界
+Practice PASS · 跨年与零点、样例流水核算、两类预警、建议空位及受损缓存
+Reports PASS · 跨日、7/30 天、库存倒算、移库剔除、空数据与双图 SVG 渲染
+Three.js PASS · 192 个库位的货叉落点、5 种视角、巡航循环和投影矩阵（无像素渲染）
+PASS: 192 个库位 / 48 组入库出库往返 / 空位、占用、重复提交和重复完成校验
+Vue PASS · 模板编译、三角色与离线界面、筛选、库位和表单
+Preview PASS · 首页、体验入库、在途库存
+Workflow PASS · 初始化、两个会话同步、备份、跨进程重启、暂停恢复、2 倍速移库、增量同步与练习隔离
