@@ -2,6 +2,18 @@
 
 在浏览器中观察 FL-02 将一托伺服电机送到指定库位，再从库位、任务历史和报表核对同一笔变动。教学仿真项目，四区、192 个库位、单车整托作业，无现场设备连接。
 
+## 1.1.0 版下载与演示
+
+想先看效果，可以看 [19 秒入库演示](https://github.com/yshjsjsj/WareVision/raw/refs/heads/main/downloads/WareVision-Quick-Demo.mp4) 或 [59 秒完整演示](https://github.com/yshjsjsj/WareVision/raw/refs/heads/main/downloads/WareVision-Full-Demo.mp4)。两段视频均为静音录屏。
+
+| 用途 | 文件 | 使用方式 |
+| --- | --- | --- |
+| 本机登录、操作和保存数据 | [Windows x64 运行包（7z）](https://github.com/yshjsjsj/WareVision/raw/refs/heads/main/downloads/WareVision-1.1.0-Windows-x64.7z) · [使用说明](downloads/Windows-Guide.txt) | 完整解压到新的可写目录，双击「启动仓境.cmd」。首次启动会在本机生成账号和随机密码，双击「查看初始账号.cmd」查看。 |
+| 无需安装，直接操作三维场景 | [离线网页](https://github.com/yshjsjsj/WareVision/raw/refs/heads/main/downloads/WareVision-1.1.0-Offline.html) · [答辩练习版](https://github.com/yshjsjsj/WareVision/raw/refs/heads/main/downloads/WareVision-1.1.0-Practice.html) | 下载 HTML 后用桌面浏览器打开。练习版刷新后复原，不会写入业务数据库。 |
+| 阅读设计与实验过程 | [论文 PDF](downloads/WareVision-Thesis.pdf) · [论文 Word](https://github.com/yshjsjsj/WareVision/raw/refs/heads/main/downloads/WareVision-Thesis.docx) | 公开修订稿已去除个人信息，排版以 PDF 为准。 |
+
+Windows 运行包已包含 Python 环境。若系统无法解压 7z，可用 7-Zip 打开。请勿分享首次启动后生成的 `data` 目录。需要验证下载文件时，可对照 [SHA-256 校验值](downloads/SHA256SUMS.txt)。
+
 ## 启动源码
 
 需要带 sqlite3 的 Python 3.10 或更高版本。在仓库根目录运行
